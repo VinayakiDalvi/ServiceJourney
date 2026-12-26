@@ -1,0 +1,21 @@
+import {test,expect} from '@playwright/test';
+test('simulate a journey through the UI, inspect correlation and deduplicate replay',async({page})=>{
+ await page.setViewportSize({width:1440,height:1000});
+ await page.goto('/');
+ await expect(page.getByText('120',{exact:true}).first()).toBeVisible();
+ await expect(page.getByText('Live connection',{exact:true})).toBeVisible();
+ if(process.env.SJ_CAPTURE_SCREENSHOT)await page.screenshot({path:'docs/overview.png',fullPage:false});
+ await page.getByRole('button',{name:'Event laboratory'}).click();
+ await page.getByRole('button',{name:'Run simulated journey'}).click();
+ await expect(page.getByRole('dialog',{name:'Journey timeline'})).toBeVisible();
+ await expect(page.getByText('Originally anonymous; linked by verified session evidence.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Issue resolved',{exact:true})).toBeVisible();
+ if(process.env.SJ_CAPTURE_SCREENSHOT)await page.screenshot({path:'docs/timeline.png',fullPage:false});
+ await page.getByRole('button',{name:'Close timeline'}).click();
+ await page.getByRole('button',{name:'Replay sample'}).click();
+ await expect(page.getByRole('status')).toContainText('0 new events');
+ await page.getByRole('button',{name:'Operations'}).click();
+ await expect(page.getByText('121',{exact:true}).first()).toBeVisible();
+ await page.getByRole('button',{name:/Identity queue/}).click();
+ await expect(page.getByText('No identity link',{exact:true})).toHaveCount(5);
+});

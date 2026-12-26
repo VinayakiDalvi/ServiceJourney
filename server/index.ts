@@ -1,0 +1,13 @@
+import 'dotenv/config';
+import {createServer} from 'node:http';
+import {Server} from 'socket.io';
+import {openStore,init,seed} from './db.js';
+import {makeApp} from './app.js';
+const db=await openStore();await init(db);await seed(db);
+let io:Server;
+const http=createServer(makeApp(db,()=>io.emit('analytics:changed',{at:new Date().toISOString()})));
+io=new Server(http);
+const port=Number(process.env.PORT??3002);
+http.listen(port,'127.0.0.1',()=>console.log('ServiceJourney available at http://127.0.0.1:'+port));
+const shutdown=()=>{io.close(()=>{void db.close().then(()=>process.exit(0))})};
+process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);
