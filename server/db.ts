@@ -23,10 +23,14 @@ export async function init(db:Store){
    'CREATE TABLE IF NOT EXISTS journeys (key TEXT PRIMARY KEY,participant_id TEXT NOT NULL,status TEXT NOT NULL,topic TEXT NOT NULL,last_at TIMESTAMPTZ NOT NULL,data JSONB NOT NULL)',
    'CREATE INDEX IF NOT EXISTS journeys_status_last_idx ON journeys(status,last_at DESC)',
    'CREATE TABLE IF NOT EXISTS unlinked (key TEXT PRIMARY KEY,reason TEXT NOT NULL,data JSONB NOT NULL)',
-   'CREATE TABLE IF NOT EXISTS counters (id TEXT PRIMARY KEY,value INTEGER NOT NULL)'
+   'CREATE TABLE IF NOT EXISTS counters (id TEXT PRIMARY KEY,value INTEGER NOT NULL)',
+   'CREATE TABLE IF NOT EXISTS demo_sessions (id TEXT PRIMARY KEY,data JSONB NOT NULL)',
+   'CREATE TABLE IF NOT EXISTS demo_interactions (id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES demo_sessions(id),status TEXT NOT NULL,data JSONB NOT NULL)',
+   'CREATE INDEX IF NOT EXISTS demo_interactions_status ON demo_interactions(status)',
+   'CREATE TABLE IF NOT EXISTS demo_messages (id BIGSERIAL PRIMARY KEY,interaction_id TEXT NOT NULL REFERENCES demo_interactions(id),speaker TEXT NOT NULL,body TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now())'
  ];
  for(const q of ddl)await db.query(q);
- await db.query("INSERT INTO counters(id,value) VALUES('simulation',120) ON CONFLICT DO NOTHING");
+ await db.query("INSERT INTO counters(id,value) VALUES('simulation',120),('live',70000000) ON CONFLICT DO NOTHING");
 }
 export async function ingestInner(db:DB,input:ServiceEvent[]){
  // Serialize projection updates (Postgres table lock also works with independent writers).

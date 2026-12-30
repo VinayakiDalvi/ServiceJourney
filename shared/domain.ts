@@ -1,20 +1,21 @@
 import {z} from 'zod';
 
 export const channels=['website','chatbot','ivr','agent'] as const;
-export const topics=['Withdrawal inquiry','Contribution status','Beneficiary update','Retirement income','Account access','Plan enrollment'] as const;
-export const eventTypes=['search','identity_linked','session_started','self_service_failed','handoff_requested','agent_connected','resolved','closed_unresolved'] as const;
+export const topics=['Withdrawal inquiry','Contribution status','Beneficiary update','Retirement income','Account access','Plan enrollment','Insurance inquiry'] as const;
+export const webActivity=['page_view','faq_opened','statement_opened','contact_opened','search'] as const;
+export const eventTypes=['page_view','faq_opened','statement_opened','contact_opened','intent_suggested','menu_selected','message_sent','search','identity_linked','session_started','self_service_failed','handoff_requested','agent_connected','resolved','closed_unresolved'] as const;
 const participant=z.string().regex(/^P-[0-9]{3,8}$/),journey=z.string().regex(/^J-[0-9]{4,8}$/),session=z.string().regex(/^S-[A-Za-z0-9-]{3,32}$/);
 export const eventSchema=z.object({
  source:z.enum(channels),eventId:z.string().regex(/^EV-[A-Za-z0-9-]{4,64}$/),occurredAt:z.string().datetime({offset:true}),type:z.enum(eventTypes),
- participantId:participant.optional(),journeyId:journey.optional(),sessionId:session.optional(),topic:z.enum(topics).optional()
+ participantId:participant.optional(),journeyId:journey.optional(),sessionId:session.optional(),topic:z.enum(topics).optional(),signal:z.enum(topics).optional()
 }).strict().superRefine((e,ctx)=>{
  const identified=!!e.participantId&&!!e.journeyId&&!!e.topic;
  const partial=!!e.participantId||!!e.journeyId||!!e.topic;
  if(partial&&!identified)ctx.addIssue({code:'custom',message:'Participant, journey and topic are required together.'});
  if(!identified&&!e.sessionId)ctx.addIssue({code:'custom',message:'An event needs a verified issue identity or an anonymous session.'});
  if(e.type==='identity_linked'&&(!identified||!e.sessionId||e.source!=='website'))ctx.addIssue({code:'custom',message:'Identity link must be a website event with a session and identified issue.'});
- if(!identified&&(e.source!=='website'||e.type!=='search'))ctx.addIssue({code:'custom',message:'In this demo only website searches are anonymous.'});
- if((e.type==='search'&&e.source!=='website')||(e.type==='agent_connected'&&e.source!=='agent')||(e.type==='handoff_requested'&&!['chatbot','ivr'].includes(e.source)))ctx.addIssue({code:'custom',message:'Event type does not belong to this channel.'});
+ if(!identified&&(e.source!=='website'||!webActivity.some(t=>t===e.type)))ctx.addIssue({code:'custom',message:'In this demo only website activity is anonymous.'});
+ if((webActivity.some(t=>t===e.type)&&e.source!=='website')||(e.type==='intent_suggested'&&e.source!=='ivr')||(e.type==='menu_selected'&&e.source!=='ivr')||(e.type==='message_sent'&&!['chatbot','agent','ivr'].includes(e.source))||(e.type==='agent_connected'&&e.source!=='agent')||(e.type==='handoff_requested'&&!['chatbot','ivr'].includes(e.source)))ctx.addIssue({code:'custom',message:'Event type does not belong to this channel.'});
 });
 export type ServiceEvent=z.infer<typeof eventSchema>;
 export type Channel=typeof channels[number];
@@ -75,7 +76,7 @@ export function summarize(journeys:Journey[],unlinkedCount:number,eventCount:num
 export const scenarios=['web-success','chat-success','escalated','ivr-success','stalled','agent-direct'] as const;
 export type Scenario=typeof scenarios[number];
 export function simulateScenario(n:number,scenario:Scenario=scenarios[(n-1)%scenarios.length],startMs=Date.UTC(2026,11,20,9,0)+n*3_600_000):ServiceEvent[]{
- const p='P-'+String((n-1)%60+1).padStart(3,'0'),j='J-'+String(n).padStart(4,'0'),s='S-'+String(n).padStart(4,'0'),topic=topics[Math.floor((n-1)/scenarios.length)%topics.length];
+ const p='P-'+String((n-1)%60+1).padStart(3,'0'),j='J-'+String(n).padStart(4,'0'),s='S-'+String(n).padStart(4,'0'),topic=topics[Math.floor((n-1)/scenarios.length)%6];
  const r:ServiceEvent[]=[];
  function add(source:Channel,type:ServiceEvent['type'],min:number,anon=false){
   r.push(eventSchema.parse({source,eventId:'EV-'+String(n).padStart(4,'0')+'-'+String(r.length+1).padStart(2,'0'),occurredAt:new Date(startMs+min*60_000).toISOString(),type,sessionId:s,...(!anon?{participantId:p,journeyId:j,topic}:{})}));
@@ -98,4 +99,4 @@ export function seedEvents(){
  return r;
 }
 export const channelLabel:Record<Channel,string>={website:'Website',chatbot:'Chatbot',ivr:'Voice / IVR',agent:'Human agent'};
-export const eventLabel:Record<ServiceEvent['type'],string>={search:'Website search',identity_linked:'Session identity linked',session_started:'Service session started',self_service_failed:'Self-service did not resolve',handoff_requested:'Human support requested',agent_connected:'Agent connected',resolved:'Issue resolved',closed_unresolved:'Closed without resolution'};
+export const eventLabel:Record<ServiceEvent['type'],string>={page_view:'Product page viewed',faq_opened:'FAQ opened',statement_opened:'Statement opened',contact_opened:'Contact page opened',intent_suggested:'Personalized menu suggested',menu_selected:'IVR option selected',message_sent:'Conversation message',search:'Website search',identity_linked:'Session identity linked',session_started:'Service session started',self_service_failed:'Self-service did not resolve',handoff_requested:'Human support requested',agent_connected:'Agent connected',resolved:'Issue resolved',closed_unresolved:'Closed without resolution'};

@@ -2,6 +2,7 @@ import express,{type Request,type Response,type NextFunction} from 'express';
 import z from 'zod';
 import {join} from 'node:path';
 import {channels,topics,scenarios,eventSchema,seedEvents,summarize,type Journey} from '../shared/domain.js';
+import {demoRouter} from './live.js';
 import {allJourneys,getUnlinked,ingest,simulate,type Store} from './db.js';
 
 const listSchema=z.object({status:z.enum(['all','resolved','open','closed_unresolved']).default('all'),channel:z.enum(['all',...channels]).default('all'),topic:z.enum(['all',...topics]).default('all'),search:z.string().max(60).default(''),page:z.coerce.number().int().min(1).default(1),size:z.coerce.number().int().min(1).max(100).default(15)});
@@ -9,6 +10,7 @@ const ingestSchema=z.object({events:z.array(eventSchema).min(1).max(5000)}).stri
 const csv=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';
 export function makeApp(db:Store,onChange:()=>void=()=>{}){
  const app=express();app.disable('x-powered-by');app.use(express.json({limit:'3mb'}));app.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');next()});
+ app.use('/api/demo',demoRouter(db,onChange));
  app.get('/api/health',(_,res)=>res.json({ok:true}));
  app.get('/api/overview',async(_,res)=>{
    const snapshot=await db.tx(async t=>{const js=await allJourneys(t),e=(await t.query<{n:number}>('SELECT count(*)::int as n FROM events')).rows[0].n,u=(await t.query<{n:number}>('SELECT count(*)::int as n FROM unlinked')).rows[0].n;return summarize(js,u,e)});
